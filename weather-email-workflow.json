@@ -1,0 +1,129 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -144,
+        -16
+      ],
+      "id": "45f74f43-671a-4c21-bcae-f966eeea6091",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "5DayForecast",
+        "cityName": "San Francisco"
+      },
+      "type": "n8n-nodes-base.openWeatherMap",
+      "typeVersion": 1,
+      "position": [
+        80,
+        -16
+      ],
+      "id": "4033b69a-fdb4-433a-9426-8d05d0e761c3",
+      "name": "OpenWeatherMap",
+      "credentials": {
+        "openWeatherMapApi": {
+          "id": "1yjlFTA5plYOFhN1",
+          "name": "OpenWeatherMap account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nfunction getWeatherEmoji(weatherMain, cloudiness = 0, isNight = false) {\n  const emojiMap = {\n    Clear: isNight ? \"🌙\" : \"☀️\",\n    Clouds: cloudiness > 75 ? \"☁️\" : cloudiness > 25 ? \"⛅\" : \"🌤️\",\n    Rain: \"🌧️\",\n    Drizzle: \"🌦️\",\n    Thunderstorm: \"⛈️\",\n    Snow: \"❄️\",\n    Mist: \"🌫️\",\n    Fog: \"🌫️\",\n    Haze: \"🌫️\",\n    Smoke: \"🌫️\"\n  };\n\n  return emojiMap[weatherMain] || \"🌈\";\n}\n\nfunction getTemperatureEmoji(temp) {\n  if (temp >= 30) return \"🔥\";\n  if (temp >= 25) return \"☀️\";\n  if (temp >= 20) return \"🌤️\";\n  if (temp >= 15) return \"😊\";\n  if (temp >= 10) return \"😐\";\n  if (temp >= 5) return \"🥶\";\n  return \"❄️\";\n}\n\nfunction getWindInfo(windSpeed) {\n  if (windSpeed < 2) return \"Calm\";\n  if (windSpeed < 6) return \"Light breeze\";\n  if (windSpeed < 12) return \"Moderate breeze\";\n  if (windSpeed < 20) return \"Strong breeze\";\n  return \"Very windy\";\n}\n\nfunction getHumidityLevel(humidity) {\n  if (humidity >= 80) return \"Very humid\";\n  if (humidity >= 60) return \"Humid\";\n  if (humidity >= 40) return \"Comfortable\";\n  return \"Dry\";\n}\n\n// Get OpenWeather response\nconst weatherData = $input.first().json;\n\nlet html = `\n<h2 style=\"color:#2c3e50;\">🌤️ Weather Forecast Report</h2>\n<table style=\"border-collapse:collapse; width:100%; font-family:Arial;\">\n<tr style=\"background:#f2f2f2;\">\n<th style=\"padding:8px; border:1px solid #ddd;\">Time</th>\n<th style=\"padding:8px; border:1px solid #ddd;\">Condition</th>\n<th style=\"padding:8px; border:1px solid #ddd;\">Temperature</th>\n<th style=\"padding:8px; border:1px solid #ddd;\">Wind</th>\n<th style=\"padding:8px; border:1px solid #ddd;\">Humidity</th>\n</tr>\n`;\n\nlet avgTemp = 0;\nlet avgHumidity = 0;\nlet avgWind = 0;\nlet count = 0;\n\nweatherData.list.forEach(item => {\n\n  const dt = item.dt_txt;\n  const time = dt.split(\" \")[1].slice(0,5);\n  const hour = parseInt(time.slice(0,2));\n\n  // Show only daytime hours (6 AM - 8 PM)\n  if (hour >= 6 && hour <= 20) {\n\n    const temp = Math.round(item.main.temp);\n    const feelsLike = Math.round(item.main.feels_like);\n    const humidity = item.main.humidity;\n    const windSpeed = item.wind.speed || 0;\n    const clouds = item.clouds?.all || 0;\n    const weatherMain = item.weather?.[0]?.main || \"\";\n    const weatherDesc = item.weather?.[0]?.description || \"\";\n\n    const weatherEmoji = getWeatherEmoji(weatherMain, clouds, false);\n    const tempEmoji = getTemperatureEmoji(temp);\n    const windText = getWindInfo(windSpeed);\n    const humidityText = getHumidityLevel(humidity);\n\n    html += `\n    <tr>\n      <td style=\"padding:8px; border:1px solid #ddd;\">${time}</td>\n      <td style=\"padding:8px; border:1px solid #ddd;\">${weatherEmoji} ${weatherDesc}</td>\n      <td style=\"padding:8px; border:1px solid #ddd;\">\n        ${tempEmoji} ${temp}°C <br/>\n        <small>Feels like ${feelsLike}°C</small>\n      </td>\n      <td style=\"padding:8px; border:1px solid #ddd;\">\n        💨 ${getWindInfo(windSpeed)} <br/>\n        <small>${(windSpeed * 3.6).toFixed(1)} km/h</small>\n      </td>\n      <td style=\"padding:8px; border:1px solid #ddd;\">\n        💧 ${humidity}% <br/>\n        <small>${humidityText}</small>\n      </td>\n    </tr>\n    `;\n\n    avgTemp += temp;\n    avgHumidity += humidity;\n    avgWind += windSpeed;\n    count++;\n  }\n});\n\nif (count > 0) {\n  avgTemp = Math.round(avgTemp / count);\n  avgHumidity = Math.round(avgHumidity / count);\n  avgWind = (avgWind / count).toFixed(1);\n}\n\nhtml += `\n</table>\n\n<h3 style=\"margin-top:20px;\">📊 Daily Averages</h3>\n<ul>\n<li>🌡️ Temperature: <b>${avgTemp}°C</b></li>\n<li>💧 Humidity: <b>${avgHumidity}%</b></li>\n<li>💨 Wind Speed: <b>${(avgWind * 3.6).toFixed(1)} km/h</b></li>\n</ul>\n\n<hr/>\n<p style=\"font-size:12px;color:gray;\">\nGenerated automatically by your AI Weather Agent 🤖\n</p>\n`;\n\nreturn [\n  {\n    json: {\n      emailHtml: html\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        -16
+      ],
+      "id": "5cbeba4a-affa-475d-9bee-ce25f9db4de2",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "sendTo": "ardraelsa12@gmail.com",
+        "subject": "Weather Update",
+        "message": "={{ $json.emailHtml }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        -16
+      ],
+      "id": "00a0e8aa-caa7-4730-8724-f467d0d0c733",
+      "name": "Send a message",
+      "webhookId": "ee758dca-4749-415e-bbba-48e26c810521",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "3imz7hQPhVm7NmDG",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "OpenWeatherMap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenWeatherMap": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "82890822-4fbc-4fe0-9a70-aa2bfefdf6fd",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7acdc695dcb5e9c0ceb23911dd0b792cd4ce44a0b4eb278fc08056a08393c153"
+  },
+  "id": "hWe36y5XgbS9VQdn",
+  "tags": []
+}
